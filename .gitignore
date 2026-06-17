@@ -1,0 +1,13 @@
+# ZIP ve XPI paketleri (Derleme çıktıları)
+*.zip
+*.xpi
+
+# Yedek dosyaları
+*.bak
+*~
+
+# Editör ve işletim sistemi dosyaları
+.DS_Store
+.vscode/
+.idea/
+Thumbs.db
