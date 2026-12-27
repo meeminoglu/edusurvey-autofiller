@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EduSurvey AutoFill by TAÜ Student",
-  "version": "1.1",
+  "version": "1.2",
   "description": "edu.tr uzantılı ASP.NET‑tabanlı sitelerdeki anketleri otomatik doldurur. Türk-Alman Üniversitesi öğrencileri tarafından geliştirildi",
   "icons": {
     "16": "icon-16.png",
