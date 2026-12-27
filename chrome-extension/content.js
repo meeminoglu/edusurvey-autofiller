@@ -1,15 +1,20 @@
-let currentMonthForConfig = new Date().getMonth() + 1;
-let isBaharConfig = currentMonthForConfig >= 3 && currentMonthForConfig <= 8;
-
+// q1: formda yazan yarıyıl ("5" gibi) ya da "diger". Boşsa kullanıcı henüz seçmemiştir.
 let anketAyarlari = {
-    q1: isBaharConfig ? "2" : "1",
+    q1: "",
     q1Text: "",
     q2: "1",
-    q3: "1",
+    q3: "0-10",
     general: "6",
     last: "1",
     lastText: ""
 };
+
+const KONTROL_ARALIGI = 250;
+const FORM_ACILMA_SURESI = 30000;
+const KAYIT_SURESI = 30000;
+const LISTE_SURESI = 10000;
+const KARARLILIK_SURESI = 3000;
+const AZAMI_DENEME = 2;
 
 let isRunning = false;
 let isPaused = false;
@@ -71,10 +76,17 @@ function createStartButton() {
     btnAyar.style.borderRadius = "4px";
 
     btnBaslat.addEventListener("click", () => {
+        if (!anketAyarlari.q1) {
+            btnAyar.click();
+            alert("Başlamadan önce yarıyılınızı seçip ayarları kaydedin.");
+            return;
+        }
+
         btnBaslat.style.display = "none";
         btnDuraklat.style.display = "block";
         btnAyar.disabled = true;
         statusBar.style.display = "block";
+        statusBar.style.color = "#0f0";
 
         isRunning = true;
         isPaused = false;
@@ -86,10 +98,12 @@ function createStartButton() {
             isPaused = false;
             btnDuraklat.innerText = "Durdur";
             btnDuraklat.style.backgroundColor = "darkorange";
+            durumYaz(sonDurum);
         } else {
             isPaused = true;
             btnDuraklat.innerText = "Devam Et";
             btnDuraklat.style.backgroundColor = "darkgreen";
+            statusBar.innerText = "Duraklatıldı...";
         }
     });
 
@@ -99,7 +113,7 @@ function createStartButton() {
             let q1Select = document.getElementById("ayar-q1");
             let q1Text = document.getElementById("ayar-q1-text");
             if (q1Select && q1Text) {
-                q1Text.style.display = q1Select.value === "99" ? "block" : "none";
+                q1Text.style.display = q1Select.value === "diger" ? "block" : "none";
             }
 
             let lastSelect = document.getElementById("ayar-last");
@@ -119,17 +133,21 @@ function createStartButton() {
 
     olusturAyarlarPaneli();
 
-    setTimeout(() => {
-        let degerlendirBtn = findElementInFrames('a[id^="grdGenel_btnStartEva_"]');
-        let anketTablosu = findElementInFrames('table[id^="grdAnketSorular_anketRadioList_"]');
-        if (degerlendirBtn || anketTablosu || isRunning) {
-            container.style.display = "flex";
-        } else {
-            container.style.display = "none";
-            let panel = document.getElementById("anket-ayar-paneli");
-            if (panel) panel.style.display = "none";
-        }
-    }, 1000);
+    // Liste geç yüklenebildiği veya menüden sonradan açılabildiği için sürekli kontrol edilir.
+    dugmeleriGuncelle();
+    setInterval(dugmeleriGuncelle, 1000);
+}
+
+function dugmeleriGuncelle() {
+    let container = document.getElementById("anket-canavari-btn").parentElement;
+    let anketVar = findElementInFrames('a[id^="grdGenel_btnStartEva_"], table[id^="grdAnketSorular_anketRadioList_"]');
+    let goster = isRunning || sonucGosteriliyor || anketVar;
+
+    container.style.display = goster ? "flex" : "none";
+    if (!goster) {
+        let panel = document.getElementById("anket-ayar-paneli");
+        if (panel) panel.style.display = "none";
+    }
 }
 
 function olusturAyarlarPaneli() {
@@ -151,27 +169,29 @@ function olusturAyarlarPaneli() {
     panel.innerHTML = `
         <h3 style="margin-top:0; border-bottom: 1px solid #ccc; padding-bottom: 10px;">Cevapları Kişiselleştir</h3>
         <div style="margin-bottom: 10px;">
-            <label style="display:block; margin-bottom: 5px; font-weight: bold;">Yarıyıl (1. Soru):</label>
+            <label style="display:block; margin-bottom: 5px; font-weight: bold;">Yarıyıl:</label>
             <select id="ayar-q1" style="width:100%; padding: 5px; border-radius: 4px;">
-                <!-- Seçenekler JavaScript ile döneme göre eklenecek -->
+                <option value="" selected>Seçiniz...</option>
+                ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}">${n}</option>`).join("")}
+                <option value="diger">Diğer</option>
             </select>
             <input type="text" id="ayar-q1-text" placeholder="Lütfen yarıyıl belirtin..." style="width:100%; padding: 5px; border-radius: 4px; margin-top: 5px; display: none; box-sizing: border-box;">
         </div>
         <div style="margin-bottom: 10px;">
-            <label style="display:block; margin-bottom: 5px; font-weight: bold;">AKTS Uyumu (2. ve 9. Soru):</label>
+            <label style="display:block; margin-bottom: 5px; font-weight: bold;">AKTS Uyumu:</label>
             <select id="ayar-q2" style="width:100%; padding: 5px; border-radius: 4px;">
                 <option value="1" selected>Evet</option>
                 <option value="2">Hayır</option>
             </select>
         </div>
         <div style="margin-bottom: 10px;">
-            <label style="display:block; margin-bottom: 5px; font-weight: bold;">Devamsızlık (3. Soru):</label>
+            <label style="display:block; margin-bottom: 5px; font-weight: bold;">Devamsızlık:</label>
             <select id="ayar-q3" style="width:100%; padding: 5px; border-radius: 4px;">
-                <option value="1" selected>0 - 10%</option>
-                <option value="2">11 - 20%</option>
-                <option value="3">21 - 30%</option>
-                <option value="4">31 - 40%</option>
-                <option value="5">> 40%</option>
+                <option value="0-10" selected>0 - 10%</option>
+                <option value="11-20">11 - 20%</option>
+                <option value="21-30">21 - 30%</option>
+                <option value="31-40">31 - 40%</option>
+                <option value=">40">> 40%</option>
             </select>
         </div>
         <div style="margin-bottom: 10px;">
@@ -186,7 +206,7 @@ function olusturAyarlarPaneli() {
             </select>
         </div>
         <div style="margin-bottom: 20px;">
-            <label style="display:block; margin-bottom: 5px; font-weight: bold;">Yorumlar (Son Soru):</label>
+            <label style="display:block; margin-bottom: 5px; font-weight: bold;">Yorumlar:</label>
             <select id="ayar-last" style="width:100%; padding: 5px; border-radius: 4px;">
                 <option value="1" selected>Yorumum yok</option>
                 <option value="99">Yorumlarım Var</option>
@@ -201,35 +221,14 @@ function olusturAyarlarPaneli() {
 
     document.body.appendChild(panel);
 
-    let isBahar = new Date().getMonth() + 1 >= 3 && new Date().getMonth() + 1 <= 8;
     let q1Select = document.getElementById("ayar-q1");
-
-    if (isBahar) {
-        q1Select.innerHTML = `
-            <option value="2">2</option>
-            <option value="4">4</option>
-            <option value="6">6</option>
-            <option value="8">8</option>
-            <option value="10">10</option>
-            <option value="99">Diğer</option>
-        `;
-    } else {
-        q1Select.innerHTML = `
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-            <option value="99">Diğer</option>
-        `;
-    }
     q1Select.value = anketAyarlari.q1;
     let q1Text = document.getElementById("ayar-q1-text");
     let lastSelect = document.getElementById("ayar-last");
     let lastText = document.getElementById("ayar-last-text");
 
     q1Select.addEventListener("change", (e) => {
-        q1Text.style.display = e.target.value === "99" ? "block" : "none";
+        q1Text.style.display = e.target.value === "diger" ? "block" : "none";
     });
 
     lastSelect.addEventListener("change", (e) => {
@@ -240,8 +239,12 @@ function olusturAyarlarPaneli() {
         let currentQ1 = document.getElementById("ayar-q1").value;
         let currentLast = document.getElementById("ayar-last").value;
 
-        if (currentQ1 === "99" && q1Text.value.trim() === "") {
-            alert("Lütfen 1. soru için 'Diğer' seçeneğine ait metni doldurun.");
+        if (currentQ1 === "") {
+            alert("Lütfen yarıyılınızı seçin.");
+            return;
+        }
+        if (currentQ1 === "diger" && q1Text.value.trim() === "") {
+            alert("Lütfen yarıyıl için 'Diğer' seçeneğine ait metni doldurun.");
             return;
         }
         if (currentLast === "99" && lastText.value.trim() === "") {
@@ -262,7 +265,7 @@ function olusturAyarlarPaneli() {
     document.getElementById("ayar-iptal").addEventListener("click", () => {
         document.getElementById("ayar-q1").value = anketAyarlari.q1;
         q1Text.value = anketAyarlari.q1Text;
-        q1Text.style.display = anketAyarlari.q1 === "99" ? "block" : "none";
+        q1Text.style.display = anketAyarlari.q1 === "diger" ? "block" : "none";
 
         document.getElementById("ayar-q2").value = anketAyarlari.q2;
         document.getElementById("ayar-q3").value = anketAyarlari.q3;
@@ -364,123 +367,255 @@ function clickElement(el) {
     el.click();
 }
 
-function startAutomation() {
-    if (!isRunning) return;
+let sonDurum = "";
+let sonucGosteriliyor = false;
 
-    if (isPaused) {
-        setTimeout(startAutomation, 1000);
-        return;
-    }
+// Kullanıcıya gösterilecek, otomasyonu durduran hatalar.
+class AnketHatasi extends Error { }
 
+function durumYaz(metin) {
+    sonDurum = metin;
     let statusBar = document.getElementById("anket-status");
-    if (statusBar) statusBar.innerText = "Anket aranıyor...";
-
-    let degerlendirBtn = findElementInFrames('a[id^="grdGenel_btnStartEva_"]');
-
-    if (!degerlendirBtn) {
-        isRunning = false;
-        isPaused = false;
-
-        let btn = document.getElementById("anket-canavari-btn");
-        let btnAyar = document.getElementById("anket-ayar-btn");
-        let btnDuraklat = document.getElementById("anket-duraklat-btn");
-
-        if (btn) {
-            btn.style.display = "block";
-            let container = btn.parentElement;
-            if (container) container.style.display = "none";
-        }
-        if (btnDuraklat) btnDuraklat.style.display = "none";
-        if (btnAyar) btnAyar.disabled = false;
-        if (statusBar) statusBar.style.display = "none";
-
-        return;
-    }
-
-    clickElement(degerlendirBtn);
-    if (statusBar) statusBar.innerText = "Anketin açılması bekleniyor...";
-
-    let checkModal = setInterval(() => {
-        if (!isRunning) {
-            clearInterval(checkModal);
-            return;
-        }
-        if (isPaused) {
-            if (statusBar && !statusBar.innerText.includes("Duraklatıldı")) {
-                statusBar.innerText = "Duraklatıldı...";
-            }
-            return;
-        }
-
-        let kaydetBtn = findElementInFrames("#btnKaydet");
-
-        if (kaydetBtn) {
-            clearInterval(checkModal);
-            if (statusBar) statusBar.innerText = "Cevaplar işaretleniyor...";
-
-            let soruTablolari = findElementsInFrames('table[id^="grdAnketSorular_anketRadioList_"]');
-
-            soruTablolari.forEach((table, index) => {
-                let targetValue = anketAyarlari.general;
-                let isQ1 = false;
-                let isLast = false;
-
-                if (index === 0) {
-                    targetValue = anketAyarlari.q1;
-                    isQ1 = true;
-                } else if (index === 1) {
-                    targetValue = anketAyarlari.q2;
-                } else if (index === 2) {
-                    targetValue = anketAyarlari.q3;
-                } else if (index === 8) {
-                    targetValue = anketAyarlari.q2;
-                } else if (index === soruTablolari.length - 1) {
-                    targetValue = anketAyarlari.last;
-                    isLast = true;
-                }
-
-                let radio = table.querySelector(`input[type="radio"][value="${targetValue}"]`);
-
-                if (!radio) {
-                    radio = table.querySelector(`input[type="radio"][value="1"]`);
-                }
-
-                if (radio && !radio.checked) {
-                    radio.click();
-                }
-
-                if (targetValue === "99" && (isQ1 || isLast)) {
-                    let textBox = table.parentElement.querySelector("input[type='text'], textarea");
-                    if (textBox) {
-                        if (isQ1) textBox.value = anketAyarlari.q1Text;
-                        else if (isLast) textBox.value = anketAyarlari.lastText;
-                    }
-                }
-            });
-
-            if (statusBar) statusBar.innerText = "Kaydet butonuna basıldı...";
-
-            let guncelKaydetBtn = findElementInFrames("#btnKaydet");
-            clickElement(guncelKaydetBtn);
-            let waitClose = setInterval(() => {
-                if (!isRunning) {
-                    clearInterval(waitClose);
-                    return;
-                }
-                if (isPaused) return;
-
-                let currentKaydet = findElementInFrames("#btnKaydet");
-                if (!currentKaydet) {
-                    clearInterval(waitClose);
-
-                    if (statusBar) statusBar.innerText = "Sonraki ankete geçiliyor...";
-                    setTimeout(() => {
-                        if (isRunning) startAutomation();
-                    }, 500);
-                }
-            }, 500);
-        }
-    }, 500);
+    if (statusBar && !isPaused) statusBar.innerText = metin;
 }
 
-window.addEventListener("load", createStartButton);
+// kosul() doğru bir değer döndürene kadar bekler, süre dolarsa null döndürür.
+// Duraklatılmışken ne koşula bakılır ne de süre ilerler.
+async function kosuluBekle(kosul, sure) {
+    let gecen = 0;
+    while (true) {
+        if (!isPaused) {
+            let sonuc = kosul();
+            if (sonuc) return sonuc;
+            if (gecen >= sure) return null;
+            gecen += KONTROL_ARALIGI;
+        }
+        await new Promise(resolve => setTimeout(resolve, KONTROL_ARALIGI));
+    }
+}
+
+// Koşul, ardışık kontrollerde KARARLILIK_SURESI boyunca sürerse true döndüren sayaç.
+function kararlilikSayaci() {
+    let gecen = 0;
+    return (kosul) => {
+        gecen = kosul ? gecen + KONTROL_ARALIGI : 0;
+        return gecen >= KARARLILIK_SURESI;
+    };
+}
+
+function metinAl(el) {
+    return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+}
+
+// Ders listesinin şu anki hali. Sayfa yenilenirken veya liste yokken null döner.
+function listeyiOku() {
+    let tablo = findElementInFrames("#grdGenel");
+    if (!tablo || tablo.ownerDocument.readyState !== "complete") return null;
+
+    let bekleyenler = Array.from(tablo.querySelectorAll('a[id^="grdGenel_btnStartEva_"]')).map(link => {
+        let hucreler = Array.from(link.closest("tr").cells).filter(td => !td.contains(link)).map(metinAl);
+        // Kalan satırların sırası değişebildiği için ders, satır numarasıyla değil içeriğiyle tanınır.
+        return { link: link, anahtar: hucreler.join("|"), ad: hucreler.slice(1, 3).join(" ") };
+    });
+    return { tablo: tablo, bekleyenler: bekleyenler };
+}
+
+// Tamamen yüklenmiş ve henüz gönderilmemiş anket formu.
+function acikFormuBul(gonderilenler) {
+    let kaydetBtn = findElementInFrames("#btnKaydet");
+    if (!kaydetBtn) return null;
+
+    let doc = kaydetBtn.ownerDocument;
+    if (doc.readyState !== "complete" || gonderilenler.has(doc)) return null;
+
+    let sorular = Array.from(doc.querySelectorAll('table[id^="grdAnketSorular_anketRadioList_"]'));
+    return sorular.length ? { doc: doc, kaydetBtn: kaydetBtn, sorular: sorular } : null;
+}
+
+function soruyuOku(tablo) {
+    let secenekler = Array.from(tablo.querySelectorAll('input[type="radio"]')).map(radio => ({
+        radio: radio,
+        deger: radio.value,
+        etiket: metinAl(radio.labels && radio.labels[0])
+    }));
+    let no = tablo.id.split("_").pop();
+    return {
+        metin: metinAl(tablo.ownerDocument.getElementById("grdAnketSorular_lblSoru_" + no)),
+        secenekler: secenekler
+    };
+}
+
+// Soruların sırası ve seçenek değerleri forma göre değişebildiği için soru, seçeneklerinden tanınır.
+// Tanınmayan soruda null döner.
+function cevabiBul(soru) {
+    let secenekler = soru.secenekler;
+    let diger = secenekler.find(s => s.deger === "99");
+    let digerleri = secenekler.filter(s => s !== diger);
+    let sec = (secenek, metin) => secenek ? { radio: secenek.radio, metin: metin } : null;
+
+    // Yarıyıl: 2, 4, 6, 8, 10, Diğer
+    if (digerleri.length > 1 && digerleri.every(s => /^\d+$/.test(s.etiket))) {
+        if (anketAyarlari.q1 === "diger") return sec(diger, anketAyarlari.q1Text);
+        // Seçilen yarıyıl formda yoksa "Diğer" alanına yazılır.
+        return sec(digerleri.find(s => s.etiket === anketAyarlari.q1)) || sec(diger, anketAyarlari.q1);
+    }
+
+    // Devamsızlık: 0 - 10%, 11 - 20%, ...
+    if (secenekler.length > 1 && secenekler.every(s => s.etiket.includes("%"))) {
+        return sec(secenekler.find(s => s.etiket.replace(/[\s%]/g, "") === anketAyarlari.q3));
+    }
+
+    // Yorum: Yorumum yok / Yorumlarım
+    if (secenekler.length === 2 && diger) {
+        return anketAyarlari.last === "99" ? sec(diger, anketAyarlari.lastText) : sec(digerleri[0]);
+    }
+
+    // AKTS uyumu: Evet / Hayır
+    if (secenekler.length === 2 && /^(evet|ja|yes)$/i.test(secenekler[0].etiket) && /AKTS|ECTS/i.test(soru.metin)) {
+        return sec(secenekler[anketAyarlari.q2 === "1" ? 0 : 1]);
+    }
+
+    // Genel ölçek: en iyiden en kötüye 5 derece + yorumsuz
+    if (secenekler.length === 6 && /yorum|angabe|kommentar|comment/i.test(secenekler[5].etiket)) {
+        return sec(secenekler[Number(anketAyarlari.general) - 1]);
+    }
+
+    return null;
+}
+
+function formuDoldur(form) {
+    form.sorular.forEach(tablo => {
+        let soru = soruyuOku(tablo);
+        if (!soru.secenekler.length) return;
+
+        // Tanınmayan soruda ilk şık işaretlenir.
+        let cevap = cevabiBul(soru) || { radio: soru.secenekler[0].radio };
+        if (!cevap.radio.checked) cevap.radio.click();
+        let textBox = tablo.parentElement.querySelector("input[type='text'], textarea");
+        if (textBox) textBox.value = cevap.metin || "";
+    });
+}
+
+function formuKaydet(form) {
+    // Sayfadaki geri sayım 0'dan başlayınca form 1 sn sonra kendini yeniden gönderip
+    // süren kaydı iptal edebiliyor. Etiket olmayınca geri sayım çalışmaz.
+    let sayac = form.doc.getElementById("lblAnketSureZaman");
+    if (sayac) sayac.remove();
+    clickElement(form.kaydetBtn);
+}
+
+// Kaydet'e basıldıktan sonra her kontrolde çağrılır: "tamam", "basarisiz" ya da null (henüz belli değil).
+function kayitTakibi(ders, oncekiTablo, dersKaldi, gonderilenler) {
+    let formAcikKaldi = kararlilikSayaci();
+    let dersHalaListede = kararlilikSayaci();
+    let listeKapandi = kararlilikSayaci();
+
+    return () => {
+        let form = findElementInFrames("#btnKaydet");
+        let liste = listeyiOku();
+        let bekliyor = liste && liste.bekleyenler.some(d => d.anahtar === ders.anahtar);
+
+        if (liste && !bekliyor && !form) return "tamam";
+        // Son anketten sonra site listeyi kapatıp başka bir sayfaya geçiyor.
+        if (listeKapandi(!form && !dersKaldi && !findElementInFrames("#grdGenel") && icSayfaHazir())) return "tamam";
+        if (formAcikKaldi(acikFormuBul(gonderilenler))) return "basarisiz";
+        if (dersHalaListede(!form && bekliyor && liste.tablo !== oncekiTablo)) return "basarisiz";
+        return null;
+    };
+}
+
+function icSayfaHazir() {
+    let docs = getDocuments().slice(1).filter(doc => doc.URL !== "about:blank");
+    return docs.length > 0 && docs.every(doc => doc.readyState === "complete");
+}
+
+async function dersiDegerlendir(ders, dersKaldi) {
+    let gonderilenler = new WeakSet();
+
+    for (let deneme = 1; deneme <= AZAMI_DENEME; deneme++) {
+        // İlk denemede form açık kaldıysa yeniden açmaya gerek yok.
+        if (!acikFormuBul(gonderilenler)) {
+            let liste = await kosuluBekle(listeyiOku, LISTE_SURESI);
+            let guncel = liste && liste.bekleyenler.find(d => d.anahtar === ders.anahtar);
+            if (liste && !guncel) return;
+            if (!guncel) continue;
+            durumYaz("Anketin açılması bekleniyor...");
+            clickElement(guncel.link);
+        }
+
+        let form = await kosuluBekle(() => acikFormuBul(gonderilenler), FORM_ACILMA_SURESI);
+        if (!form) continue;
+
+        durumYaz("Cevaplar işaretleniyor...");
+        formuDoldur(form);
+        let oncekiTablo = findElementInFrames("#grdGenel");
+        gonderilenler.add(form.doc);
+        formuKaydet(form);
+        durumYaz("Kaydedilmesi bekleniyor...");
+
+        let sonuc = await kosuluBekle(kayitTakibi(ders, oncekiTablo, dersKaldi, gonderilenler), KAYIT_SURESI);
+        if (sonuc === "tamam") return;
+    }
+
+    throw new AnketHatasi(`${ders.ad} ${AZAMI_DENEME} denemede kaydedilemedi. Sayfayı yenileyip tekrar deneyin.`);
+}
+
+async function startAutomation() {
+    let tamamlanan = 0;
+    let hata = null;
+    sonucGosteriliyor = false;
+
+    try {
+        // Form kendini yenilerken düğmeleri kısa süre kaybolur, bu yüzden pencerenin adresine bakılır.
+        if (getDocuments().some(doc => /\/(eva_form_)?start\.aspx/i.test(doc.URL))) {
+            throw new AnketHatasi("Önce açık olan anket penceresini kapatın.");
+        }
+
+        while (true) {
+            durumYaz("Anket aranıyor...");
+            let liste = await kosuluBekle(listeyiOku, LISTE_SURESI);
+            if (!liste || !liste.bekleyenler.length) break;
+
+            await dersiDegerlendir(liste.bekleyenler[0], liste.bekleyenler.length > 1);
+            tamamlanan++;
+            if (liste.bekleyenler.length === 1) break;
+        }
+    } catch (e) {
+        hata = e instanceof AnketHatasi ? e.message : "Beklenmeyen hata: " + e.message;
+        console.error("EduSurvey AutoFill:", e);
+    }
+
+    otomasyonuBitir(tamamlanan, hata);
+}
+
+function otomasyonuBitir(tamamlanan, hata) {
+    isRunning = false;
+    isPaused = false;
+
+    let btnDuraklat = document.getElementById("anket-duraklat-btn");
+    btnDuraklat.style.display = "none";
+    btnDuraklat.innerText = "Durdur";
+    btnDuraklat.style.backgroundColor = "darkorange";
+    document.getElementById("anket-canavari-btn").style.display = "block";
+    document.getElementById("anket-ayar-btn").disabled = false;
+
+    let statusBar = document.getElementById("anket-status");
+    statusBar.style.color = hata ? "#f66" : "#0f0";
+    durumYaz(hata ? `${hata} (Tamamlanan: ${tamamlanan})` : `Bitti. Tamamlanan anket: ${tamamlanan}`);
+    sonucGosteriliyor = true;
+
+    if (!hata) {
+        setTimeout(() => {
+            if (isRunning) return;
+            sonucGosteriliyor = false;
+            statusBar.style.display = "none";
+        }, 10000);
+    }
+}
+
+// Eklenti sayfanın load olayından sonra da yüklenebilir.
+if (document.readyState === "complete") {
+    createStartButton();
+} else {
+    window.addEventListener("load", createStartButton);
+}
