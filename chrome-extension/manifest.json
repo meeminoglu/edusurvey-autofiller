@@ -15,7 +15,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.edu.tr/oibs/std/index.aspx?curOp=0"
+        "https://*.edu.tr/oibs/std/index.aspx*"
       ],
       "js": [
         "content.js"
