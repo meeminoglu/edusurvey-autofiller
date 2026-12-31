@@ -5,6 +5,7 @@ let anketAyarlari = {
     q2: "1",
     q3: "0-10",
     general: "6",
+    memnuniyet: "3",
     last: "1",
     lastText: ""
 };
@@ -15,6 +16,9 @@ const KAYIT_SURESI = 30000;
 const LISTE_SURESI = 10000;
 const KARARLILIK_SURESI = 3000;
 const AZAMI_DENEME = 2;
+
+// Ders anketlerinin açıldığı pencerenin adresleri.
+const ANKET_PENCERESI = /\/(eva_form_)?start\.aspx/i;
 
 let isRunning = false;
 let isPaused = false;
@@ -76,7 +80,8 @@ function createStartButton() {
     btnAyar.style.borderRadius = "4px";
 
     btnBaslat.addEventListener("click", () => {
-        if (!anketAyarlari.q1) {
+        // Yarıyıl yalnızca ders anketlerinde soruluyor.
+        if (!anketAyarlari.q1 && findElementInFrames('a[id^="grdGenel_btnStartEva_"]')) {
             btnAyar.click();
             alert("Başlamadan önce yarıyılınızı seçip ayarları kaydedin.");
             return;
@@ -195,7 +200,7 @@ function olusturAyarlarPaneli() {
             </select>
         </div>
         <div style="margin-bottom: 10px;">
-            <label style="display:block; margin-bottom: 5px; font-weight: bold;">Genel (Diğer Tüm Sorular):</label>
+            <label style="display:block; margin-bottom: 5px; font-weight: bold;">Ders Anketi Genel (Diğer Tüm Sorular):</label>
             <select id="ayar-genel" style="width:100%; padding: 5px; border-radius: 4px;">
                 <option value="1">Çok İyi</option>
                 <option value="2">İyi</option>
@@ -203,6 +208,16 @@ function olusturAyarlarPaneli() {
                 <option value="4">Kötü</option>
                 <option value="5">Çok Kötü</option>
                 <option value="6" selected>Yorumsuz</option>
+            </select>
+        </div>
+        <div style="margin-bottom: 10px;">
+            <label style="display:block; margin-bottom: 5px; font-weight: bold;">Memnuniyet Anketi (Tüm Sorular):</label>
+            <select id="ayar-memnuniyet" style="width:100%; padding: 5px; border-radius: 4px;">
+                <option value="5">Kesinlikle Katılıyorum</option>
+                <option value="4">Katılıyorum</option>
+                <option value="3" selected>Fikrim Yok</option>
+                <option value="2">Katılmıyorum</option>
+                <option value="1">Kesinlikle Katılmıyorum</option>
             </select>
         </div>
         <div style="margin-bottom: 20px;">
@@ -239,10 +254,6 @@ function olusturAyarlarPaneli() {
         let currentQ1 = document.getElementById("ayar-q1").value;
         let currentLast = document.getElementById("ayar-last").value;
 
-        if (currentQ1 === "") {
-            alert("Lütfen yarıyılınızı seçin.");
-            return;
-        }
         if (currentQ1 === "diger" && q1Text.value.trim() === "") {
             alert("Lütfen yarıyıl için 'Diğer' seçeneğine ait metni doldurun.");
             return;
@@ -257,6 +268,7 @@ function olusturAyarlarPaneli() {
         anketAyarlari.q2 = document.getElementById("ayar-q2").value;
         anketAyarlari.q3 = document.getElementById("ayar-q3").value;
         anketAyarlari.general = document.getElementById("ayar-genel").value;
+        anketAyarlari.memnuniyet = document.getElementById("ayar-memnuniyet").value;
         anketAyarlari.last = currentLast;
         anketAyarlari.lastText = lastText.value.trim();
         panel.style.display = "none";
@@ -270,6 +282,7 @@ function olusturAyarlarPaneli() {
         document.getElementById("ayar-q2").value = anketAyarlari.q2;
         document.getElementById("ayar-q3").value = anketAyarlari.q3;
         document.getElementById("ayar-genel").value = anketAyarlari.general;
+        document.getElementById("ayar-memnuniyet").value = anketAyarlari.memnuniyet;
 
         document.getElementById("ayar-last").value = anketAyarlari.last;
         lastText.value = anketAyarlari.lastText;
@@ -480,6 +493,17 @@ function cevabiBul(soru) {
         return sec(secenekler[Number(anketAyarlari.general) - 1]);
     }
 
+    // Memnuniyet ölçeği: Kesinlikle Katılmıyorum ... Kesinlikle Katılıyorum
+    if (secenekler.length === 5 && !diger) {
+        let olumsuz = s => /değil|m[ıi]yorum|[ıi]myorum/i.test(s.etiket);
+        let basiOlumsuz = secenekler.slice(0, 2).some(olumsuz);
+        let sonuOlumsuz = secenekler.slice(3).some(olumsuz);
+        let derece = Number(anketAyarlari.memnuniyet);
+        // Ölçek formda olumsuzdan olumluya ya da tersine sıralanmış olabilir.
+        if (basiOlumsuz && !sonuOlumsuz) return sec(secenekler[derece - 1]);
+        if (sonuOlumsuz && !basiOlumsuz) return sec(secenekler[5 - derece]);
+    }
+
     return null;
 }
 
@@ -516,6 +540,8 @@ function kayitTakibi(ders, oncekiTablo, dersKaldi, gonderilenler) {
         let bekliyor = liste && liste.bekleyenler.some(d => d.anahtar === ders.anahtar);
 
         if (liste && !bekliyor && !form) return "tamam";
+        // Ders anketleri bitince site doğrudan memnuniyet anketini açabilir.
+        if (dogrudanFormuBul(gonderilenler)) return "tamam";
         // Son anketten sonra site listeyi kapatıp başka bir sayfaya geçiyor.
         if (listeKapandi(!form && !dersKaldi && !findElementInFrames("#grdGenel") && icSayfaHazir())) return "tamam";
         if (formAcikKaldi(acikFormuBul(gonderilenler))) return "basarisiz";
@@ -560,6 +586,78 @@ async function dersiDegerlendir(ders, dersKaldi) {
     throw new AnketHatasi(`${ders.ad} ${AZAMI_DENEME} denemede kaydedilemedi. Sayfayı yenileyip tekrar deneyin.`);
 }
 
+// Ders listesi olmadan doğrudan sayfada açılan anket (ör. memnuniyet anketi).
+function dogrudanFormuBul(gonderilenler) {
+    let form = acikFormuBul(gonderilenler);
+    return form && !ANKET_PENCERESI.test(form.doc.URL) ? form : null;
+}
+
+function formKimligi(form) {
+    let sorular = Array.from(form.doc.querySelectorAll('[id^="grdAnketSorular_lblSoru_"]')).map(metinAl);
+    return [metinAl(form.doc.getElementById("lblAnketTitle")), ...sorular].join("|");
+}
+
+// Sitenin formun altına yazdığı sonuç ya da hata mesajı.
+function siteMesaji() {
+    return metinAl(findElementInFrames("#lblSonuc"));
+}
+
+function sunucuHatasiVar() {
+    return getDocuments().slice(1).some(doc => /runtime error|server error|sunucu hatası/i.test(doc.title));
+}
+
+function dogrudanKayitTakibi(kimlik, gonderilenler) {
+    let ayniFormKaldi = kararlilikSayaci();
+    let formKapandi = kararlilikSayaci();
+
+    return () => {
+        if (sunucuHatasiVar()) return "basarisiz";
+
+        let form = dogrudanFormuBul(gonderilenler);
+        // Kayıttan sonra sıradaki başka bir anket açılabilir.
+        if (form && formKimligi(form) !== kimlik) return "tamam";
+        if (ayniFormKaldi(form)) return "basarisiz";
+        if (formKapandi(!findElementInFrames("#btnKaydet") && icSayfaHazir())) return "tamam";
+        return null;
+    };
+}
+
+async function dogrudanAnketiDoldur(form) {
+    let kimlik = formKimligi(form);
+    let baslik = form.doc.getElementById("lblAnketTitle");
+    let ad = baslik ? baslik.innerText.trim().split("\n")[0] : "Anket";
+    let gonderilenler = new WeakSet();
+
+    for (let deneme = 1; form && deneme <= AZAMI_DENEME; deneme++) {
+        durumYaz("Cevaplar işaretleniyor...");
+        formuDoldur(form);
+        gonderilenler.add(form.doc);
+        formuKaydet(form);
+        durumYaz("Kaydedilmesi bekleniyor...");
+
+        let sonuc = await kosuluBekle(dogrudanKayitTakibi(kimlik, gonderilenler), KAYIT_SURESI);
+        if (sonuc === "tamam") return;
+        form = dogrudanFormuBul(gonderilenler);
+    }
+
+    throw new AnketHatasi(`"${ad}" kaydedilemedi. ${siteMesaji() || "Sayfayı yenileyip tekrar deneyin."}`);
+}
+
+// Sıradaki anketi bulur. Sayfa oturduğu halde anket yoksa boş nesne döner.
+function siradakiAnketTakibi() {
+    let anketYok = kararlilikSayaci();
+
+    return () => {
+        let form = dogrudanFormuBul(new WeakSet());
+        if (form) return { form: form };
+
+        let liste = listeyiOku();
+        if (liste && liste.bekleyenler.length) return { dersler: liste.bekleyenler };
+
+        return anketYok(icSayfaHazir()) ? {} : null;
+    };
+}
+
 async function startAutomation() {
     let tamamlanan = 0;
     let hata = null;
@@ -567,18 +665,25 @@ async function startAutomation() {
 
     try {
         // Form kendini yenilerken düğmeleri kısa süre kaybolur, bu yüzden pencerenin adresine bakılır.
-        if (getDocuments().some(doc => /\/(eva_form_)?start\.aspx/i.test(doc.URL))) {
+        if (getDocuments().some(doc => ANKET_PENCERESI.test(doc.URL))) {
             throw new AnketHatasi("Önce açık olan anket penceresini kapatın.");
         }
 
         while (true) {
             durumYaz("Anket aranıyor...");
-            let liste = await kosuluBekle(listeyiOku, LISTE_SURESI);
-            if (!liste || !liste.bekleyenler.length) break;
+            let anket = await kosuluBekle(siradakiAnketTakibi(), LISTE_SURESI);
 
-            await dersiDegerlendir(liste.bekleyenler[0], liste.bekleyenler.length > 1);
+            if (anket && anket.form) {
+                await dogrudanAnketiDoldur(anket.form);
+            } else if (anket && anket.dersler) {
+                if (!anketAyarlari.q1) {
+                    throw new AnketHatasi("Ders anketleri için önce yarıyılınızı seçin.");
+                }
+                await dersiDegerlendir(anket.dersler[0], anket.dersler.length > 1);
+            } else {
+                break;
+            }
             tamamlanan++;
-            if (liste.bekleyenler.length === 1) break;
         }
     } catch (e) {
         hata = e instanceof AnketHatasi ? e.message : "Beklenmeyen hata: " + e.message;
